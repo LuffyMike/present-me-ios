@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Present Me</title>
+  <meta name="theme-color" content="#1c1d22">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Present Me">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Start screen -->
+  <section id="home" class="screen">
+    <img class="logo" src="icons/icon-192.png" alt="">
+    <h1>Present Me</h1>
+    <p class="sub">Add photos to your decks. Edit everything else on your PC.</p>
+    <label class="big-btn primary">
+      Open deck
+      <input id="open-input" type="file" hidden>
+    </label>
+    <button id="new-btn" class="big-btn">New deck</button>
+    <p class="hint">Decks live in Dropbox: open one from <b>Browse → Dropbox</b>, and save it back there when you're done.</p>
+  </section>
+
+  <!-- Deck screen -->
+  <section id="deck" class="screen" hidden>
+    <header class="bar">
+      <button id="close-btn" class="icon-btn" aria-label="Close deck">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="title">
+        <div id="deck-name">Untitled</div>
+        <div id="deck-info" class="info"></div>
+      </div>
+      <button id="select-btn" class="text-btn">Select</button>
+    </header>
+
+    <main id="grid" class="grid"></main>
+    <div id="empty" class="empty" hidden>No slides yet.<br>Tap <b>Add photos</b> to start.</div>
+
+    <footer class="bar bottom">
+      <div id="normal-actions" class="actions">
+        <label class="pill primary">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          Add photos
+          <input id="photo-input" type="file" accept="image/*" multiple hidden>
+        </label>
+        <button id="save-btn" class="pill">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          Save
+        </button>
+      </div>
+      <div id="select-actions" class="actions" hidden>
+        <button id="sel-left" class="pill" aria-label="Move earlier">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <button id="sel-right" class="pill" aria-label="Move later">
+          <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <button id="sel-delete" class="pill danger">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+          <span id="sel-delete-label">Delete</span>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- Full-size preview -->
+  <div id="preview" class="preview" hidden>
+    <img id="preview-img" alt="">
+    <div class="preview-bar">
+      <button id="prev-btn" class="pill" aria-label="Previous slide"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="preview-num"></span>
+      <button id="next-btn" class="pill" aria-label="Next slide"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button id="preview-close" class="pill">Done</button>
+    </div>
+  </div>
+
+  <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busy-text">Working…</div></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
