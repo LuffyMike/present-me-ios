@@ -170,11 +170,19 @@ function drawElements(ctx, elements, bmps) {
         const b = bmps.get(String(k.asset));
         const c = k.crop || [0, 0, 1, 1];
         if (k.rotation) {
-          // Turn clockwise about the picture's centre, like the PC app.
-          const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+          // Like the PC app: the whole picture turns about its own centre,
+          // seen through the (always level) box.
+          ctx.beginPath();
+          ctx.rect(r.x, r.y, r.w, r.h);
+          ctx.clip();
+          const f = uncropped(r, c);
+          const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
           ctx.translate(cx, cy);
           ctx.rotate((k.rotation * Math.PI) / 180);
           ctx.translate(-cx, -cy);
+          if (b) ctx.drawImage(b, f.x, f.y, f.w, f.h);
+          else { ctx.fillStyle = "#bbb"; ctx.fillRect(f.x, f.y, f.w, f.h); }
+          break;
         }
         if (b) ctx.drawImage(b, c[0] * b.width, c[1] * b.height, (c[2] - c[0]) * b.width, (c[3] - c[1]) * b.height, r.x, r.y, r.w, r.h);
         else { ctx.fillStyle = "#bbb"; ctx.fillRect(r.x, r.y, r.w, r.h); }
