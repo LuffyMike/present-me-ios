@@ -169,6 +169,13 @@ function drawElements(ctx, elements, bmps) {
       case "Image": {
         const b = bmps.get(String(k.asset));
         const c = k.crop || [0, 0, 1, 1];
+        if (k.rotation) {
+          // Turn clockwise about the picture's centre, like the PC app.
+          const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+          ctx.translate(cx, cy);
+          ctx.rotate((k.rotation * Math.PI) / 180);
+          ctx.translate(-cx, -cy);
+        }
         if (b) ctx.drawImage(b, c[0] * b.width, c[1] * b.height, (c[2] - c[0]) * b.width, (c[3] - c[1]) * b.height, r.x, r.y, r.w, r.h);
         else { ctx.fillStyle = "#bbb"; ctx.fillRect(r.x, r.y, r.w, r.h); }
         break;
@@ -494,7 +501,7 @@ async function addPhotos(files) {
       deck.images[String(id)] = { bytes: p.b64, w: p.w, h: p.h };
       const slide = {
         background: [0, 0, 0, 255],
-        elements: [{ rect: fitAspect(p.w / p.h), kind: { type: "Image", asset: id, crop: [0, 0, 1, 1] } }],
+        elements: [{ rect: fitAspect(p.w / p.h), kind: { type: "Image", asset: id, crop: [0, 0, 1, 1], rotation: 0 } }],
         ink: [],
       };
       deck.slides.push(slide);
