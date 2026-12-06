@@ -208,6 +208,40 @@ function drawElements(ctx, elements, bmps) {
         (k.ink || []).forEach((s) => drawStroke(ctx, s));
         break;
       }
+      case "Link": {
+        // A link to a file/folder on the PC: drawn as a card (it opens on the PC).
+        const rad = Math.min(r.h * 0.12, 14);
+        ctx.fillStyle = "#f6f8fc";
+        ctx.strokeStyle = "#c8d0e1";
+        ctx.lineWidth = Math.max(r.h * 0.015, 1);
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(r.x, r.y, r.w, r.h, rad) : ctx.rect(r.x, r.y, r.w, r.h);
+        ctx.fill();
+        ctx.stroke();
+        const pad = r.h * 0.16, ih = r.h - 2 * pad, iw = ih * 0.82, ix = r.x + pad, iy = r.y + pad;
+        if (k.folder) {
+          ctx.fillStyle = "#f2b93a";
+          ctx.fillRect(ix, iy + ih * 0.12, iw * 0.45, ih * 0.2);
+          ctx.fillRect(ix - iw * 0.1, iy + ih * 0.24, iw * 1.2, ih * 0.68);
+        } else {
+          ctx.fillStyle = "#fff";
+          ctx.strokeStyle = "#aab2c3";
+          ctx.fillRect(ix, iy, iw, ih);
+          ctx.strokeRect(ix, iy, iw, ih);
+          ctx.fillStyle = "#646e82";
+          ctx.fillRect(ix - iw * 0.08, iy + ih * 0.5, iw * 1.08, ih * 0.3);
+        }
+        const name = (k.label || "").trim() || String(k.path || "").split(/[\\/]/).filter(Boolean).pop() || k.path || "";
+        const tx = ix + iw + pad * 1.1, tw = r.x + r.w - pad - tx;
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "#1c202e";
+        ctx.font = `${r.h * 0.3}px -apple-system, sans-serif`;
+        ctx.fillText(name, tx, r.y + r.h * 0.17, tw);
+        ctx.fillStyle = "#6e7687";
+        ctx.font = `${r.h * 0.17}px -apple-system, sans-serif`;
+        ctx.fillText(k.path || "", tx, r.y + r.h * 0.58, tw);
+        break;
+      }
       case "Video": {
         ctx.fillStyle = "#121212";
         ctx.fillRect(r.x, r.y, r.w, r.h);
