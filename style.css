@@ -81,3 +81,20 @@ h1 { margin: 4px 0 0; font-size: 30px; }
 .toast { position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 84px); transform: translateX(-50%);
   background: #f2f3f7; color: #111; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30;
   max-width: 90vw; text-align: center; box-shadow: 0 6px 24px rgba(0, 0, 0, .4); }
+
+/* Accessibility: inputs stay reachable with Tab but are not shown. */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+label:focus-within, button:focus-visible, .slide:focus-visible { outline: 3px solid #8fa8ff; outline-offset: 2px; }
+
+/* Slide tiles are buttons. */
+button.slide { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.slide .lock { position: absolute; top: 6px; left: 6px; font-size: 13px; line-height: 1; padding: 4px 5px;
+  border-radius: 8px; background: rgba(0, 0, 0, .6); }
+.slide.locked .thumb { outline: 1px solid #ffc940; }
+
+/* Tap the deck name to rename it. */
+#deck-name { display: block; max-width: 100%; margin: 0 auto; padding: 2px 6px; border-radius: 8px;
+  font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+#deck-name::after { content: " \270E"; color: var(--weak); font-weight: 400; font-size: 13px; }

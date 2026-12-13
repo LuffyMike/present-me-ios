@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Present Me</title>
   <meta name="theme-color" content="#1c1d22">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,7 +22,7 @@
     <p class="sub">Add photos to your decks. Edit everything else on your PC.</p>
     <label class="big-btn primary">
       Open deck
-      <input id="open-input" type="file" hidden>
+      <input id="open-input" type="file" class="visually-hidden">
     </label>
     <button id="new-btn" class="big-btn">New deck</button>
     <p class="hint">Decks live in Dropbox: open one from <b>Browse → Dropbox</b>, and save it back there when you're done.</p>
@@ -35,7 +35,7 @@
         <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
       <div class="title">
-        <div id="deck-name">Untitled</div>
+        <button id="deck-name" type="button" aria-label="Rename deck">Untitled</button>
         <div id="deck-info" class="info"></div>
       </div>
       <button id="select-btn" class="text-btn">Select</button>
@@ -49,7 +49,7 @@
         <label class="pill primary">
           <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
           Add photos
-          <input id="photo-input" type="file" accept="image/*" multiple hidden>
+          <input id="photo-input" type="file" accept="image/*" multiple class="visually-hidden">
         </label>
         <button id="save-btn" class="pill">
           <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
@@ -85,6 +85,7 @@
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busy-text">Working…</div></div>
   <div id="toast" class="toast" hidden></div>
 
+  <script src="deck.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

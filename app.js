@@ -16,7 +16,7 @@ const state = {
   selected: new Set(),   // slide objects
   fresh: new WeakSet(),  // slides added this session
 };
-const thumbURL = new WeakMap();        // slide -> object URL of its rendered thumbnail
+const thumbURL = new Map();            // slide -> object URL of its rendered thumbnail
 const smallBitmaps = new Map();        // asset id -> Promise<ImageBitmap> (thumbnail-sized)
 
 // ---------------------------------------------------------------- utilities
@@ -77,16 +77,7 @@ function fitAspect(aspect) {
   return { x: (SLIDE_W - w) / 2, y: (SLIDE_H - h) / 2, w, h };
 }
 
-/** Every image id a list of elements uses, including inside merged slides. */
-function usedAssets(elements, out = new Set()) {
-  for (const e of elements || []) {
-    const k = e.kind || {};
-    if (k.type === "Image") out.add(String(k.asset));
-    if (k.type === "Video" && k.thumb != null) out.add(String(k.thumb));
-    if (k.type === "Group") usedAssets(k.elements, out);
-  }
-  return out;
-}
+const { usedAssets } = PMDeck;
 
 // ---------------------------------------------------------------- rendering
 // A small canvas version of the PC renderer: good enough to recognise slides.
@@ -231,15 +222,21 @@ function drawElements(ctx, elements, bmps) {
           ctx.fillStyle = "#646e82";
           ctx.fillRect(ix - iw * 0.08, iy + ih * 0.5, iw * 1.08, ih * 0.3);
         }
-        const name = (k.label || "").trim() || String(k.path || "").split(/[\\/]/).filter(Boolean).pop() || k.path || "";
+        const name = PMDeck.linkName(k);
         const tx = ix + iw + pad * 1.1, tw = r.x + r.w - pad - tx;
         ctx.textBaseline = "top";
         ctx.fillStyle = "#1c202e";
-        ctx.font = `${r.h * 0.3}px -apple-system, sans-serif`;
-        ctx.fillText(name, tx, r.y + r.h * 0.17, tw);
-        ctx.fillStyle = "#6e7687";
-        ctx.font = `${r.h * 0.17}px -apple-system, sans-serif`;
-        ctx.fillText(k.path || "", tx, r.y + r.h * 0.58, tw);
+        if (k.show_path === false) {
+          // Path hidden on the PC (keeps private folder names off the screen).
+          ctx.font = `${r.h * 0.32}px -apple-system, sans-serif`;
+          ctx.fillText(name, tx, r.y + r.h * 0.3, tw);
+        } else {
+          ctx.font = `${r.h * 0.3}px -apple-system, sans-serif`;
+          ctx.fillText(name, tx, r.y + r.h * 0.17, tw);
+          ctx.fillStyle = "#6e7687";
+          ctx.font = `${r.h * 0.17}px -apple-system, sans-serif`;
+          ctx.fillText(k.path || "", tx, r.y + r.h * 0.58, tw);
+        }
         break;
       }
       case "Video": {
@@ -339,7 +336,20 @@ function showHome() {
   $("deck").hidden = true;
   $("home").hidden = false;
   state.deck = null;
+  state.dirty = false; // closing was confirmed; no "leave page?" warning later
+  state.selected.clear();
+  releaseMemory();
+}
+
+/** Free decoded pictures and thumbnail blobs (iOS Safari is tight on memory). */
+function releaseMemory() {
+  for (const p of smallBitmaps.values()) {
+    Promise.resolve(p).then((b) => b && b.close && b.close()).catch(() => {});
+  }
   smallBitmaps.clear();
+  for (const url of thumbURL.values()) URL.revokeObjectURL(url);
+  thumbURL.clear();
+  thumbQueue.length = 0;
 }
 
 function updateInfo() {
@@ -361,12 +371,17 @@ function renderGrid() {
   grid.textContent = "";
   grid.classList.toggle("selecting", state.selecting);
   state.deck.slides.forEach((slide, i) => {
-    const el = document.createElement("div");
+    const el = document.createElement("button");
+    el.type = "button";
     el.className = "slide";
     el._slide = slide;
+    const locked = PMDeck.isLocked(slide);
     if (state.selected.has(slide)) el.classList.add("selected");
     if (state.fresh.has(slide)) el.classList.add("new");
-    el.innerHTML = `<div class="thumb"></div><div class="check"></div><div class="num">${i + 1}</div>`;
+    if (locked) el.classList.add("locked");
+    el.setAttribute("aria-label", `Slide ${i + 1}${locked ? ", locked" : ""}`);
+    el.setAttribute("aria-pressed", state.selecting ? String(state.selected.has(slide)) : "false");
+    el.innerHTML = `<div class="thumb"></div><div class="check"></div>${locked ? '<div class="lock" title="Locked on the PC">\u{1F512}</div>' : ""}<div class="num">${i + 1}</div>`;
     const url = thumbURL.get(slide);
     if (url) el.querySelector(".thumb").style.backgroundImage = `url(${url})`;
     else observer.observe(el);
@@ -375,6 +390,17 @@ function renderGrid() {
   });
   updateInfo();
   updateSelectionBar();
+}
+
+function renameDeck() {
+  if (!state.deck) return;
+  const name = prompt("Deck name (used when you save):", state.name);
+  if (name === null) return;
+  const clean = PMDeck.cleanName(name);
+  if (clean !== state.name) {
+    state.name = clean;
+    setDirty();
+  }
 }
 
 function setDirty() {
@@ -408,6 +434,7 @@ function onSlideTap(slide, el) {
     if (state.selected.has(slide)) state.selected.delete(slide);
     else state.selected.add(slide);
     el.classList.toggle("selected", state.selected.has(slide));
+    el.setAttribute("aria-pressed", String(state.selected.has(slide)));
     updateSelectionBar();
   } else {
     openPreview(state.deck.slides.indexOf(slide));
@@ -416,7 +443,12 @@ function onSlideTap(slide, el) {
 
 function deleteSelected() {
   const n = state.selected.size;
-  if (!n || !confirm(`Delete ${n} slide${n === 1 ? "" : "s"}?`)) return;
+  if (!n) return;
+  const locked = [...state.selected].filter(PMDeck.isLocked).length;
+  const msg = locked
+    ? `${locked} of the ${n} selected slide${n === 1 ? " is" : "s are"} LOCKED (finished on the PC).\n\nDelete ${n === 1 ? "it" : `all ${n}`} anyway?`
+    : `Delete ${n} slide${n === 1 ? "" : "s"}?`;
+  if (!confirm(msg)) return;
   state.deck.slides = state.deck.slides.filter((s) => !state.selected.has(s));
   state.selected.clear();
   setDirty();
@@ -449,6 +481,7 @@ async function openPreview(i) {
   if (!slides.length) return;
   previewIndex = (i + slides.length) % slides.length;
   $("preview").hidden = false;
+  $("preview-close").focus({ preventScroll: true });
   $("preview-num").textContent = `${previewIndex + 1} / ${slides.length}`;
   const img = $("preview-img");
   img.src = thumbURL.get(slides[previewIndex]) || "";
@@ -487,10 +520,10 @@ async function openFile(file) {
     const deck = JSON.parse(await file.text());
     if (!deck || !Array.isArray(deck.slides) || typeof deck.images !== "object") throw new Error("not a deck");
     deck.images = deck.images || {};
-    const maxId = Math.max(0, ...Object.keys(deck.images).map(Number));
-    deck.next_id = Math.max(Number(deck.next_id) || 1, maxId + 1);
+    deck.next_id = PMDeck.nextId(deck.images, deck.next_id);
+    releaseMemory();
     state.deck = deck;
-    state.name = file.name.replace(/\.pme$/i, "") || "Untitled";
+    state.name = PMDeck.cleanName(file.name);
     state.dirty = false;
     state.fresh = new WeakSet();
     smallBitmaps.clear();
@@ -504,8 +537,11 @@ async function openFile(file) {
 }
 
 function newDeck() {
+  const name = prompt("Name for the new deck:", "Untitled");
+  if (name === null) return;
+  releaseMemory();
   state.deck = { app: "PresentMe", version: 1, slides: [], images: {}, next_id: 1 };
-  state.name = "Untitled";
+  state.name = PMDeck.cleanName(name);
   state.dirty = false;
   state.fresh = new WeakSet();
   smallBitmaps.clear();
@@ -565,18 +601,22 @@ async function addPhotos(files) {
 }
 
 function deckBlob() {
-  const deck = state.deck;
-  const used = new Set();
-  deck.slides.forEach((s) => usedAssets(s.elements, used));
-  for (const id of Object.keys(deck.images)) if (!used.has(id)) delete deck.images[id];
-  return new Blob([JSON.stringify(deck)], { type: "application/octet-stream" });
+  PMDeck.pruneImages(state.deck);
+  return new Blob([JSON.stringify(state.deck)], { type: "application/octet-stream" });
 }
 
 async function save() {
+  const name = `${PMDeck.cleanName(state.name)}.pme`;
+  let file;
   busy("Preparing…");
-  const name = `${state.name || "Untitled"}.pme`;
-  const file = new File([deckBlob()], name, { type: "application/octet-stream" });
-  busy(null);
+  try {
+    file = new File([deckBlob()], name, { type: "application/octet-stream" });
+  } catch (err) {
+    alert("Couldn't prepare the deck: " + err.message);
+    return;
+  } finally {
+    busy(null);
+  }
   // iPhone: the share sheet's "Save to Files" can put it straight back in Dropbox.
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
@@ -626,6 +666,15 @@ $("close-btn").addEventListener("click", () => {
   showHome();
 });
 $("preview-close").addEventListener("click", closePreview);
+$("deck-name").addEventListener("click", renameDeck);
+document.addEventListener("keydown", (e) => {
+  if ($("preview").hidden) return;
+  if (e.key === "Escape") closePreview();
+  else if (e.key === "ArrowLeft") openPreview(previewIndex - 1);
+  else if (e.key === "ArrowRight") openPreview(previewIndex + 1);
+  else return;
+  e.preventDefault();
+});
 $("prev-btn").addEventListener("click", () => openPreview(previewIndex - 1));
 $("next-btn").addEventListener("click", () => openPreview(previewIndex + 1));
 window.addEventListener("beforeunload", (e) => {
@@ -637,4 +686,4 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 }
 
 // Exposed for automated testing only.
-window.__pm = { state, openFile, addPhotos, deckBlob, newDeck, renderSlide };
+window.__pm = { state, openFile, addPhotos, deckBlob, newDeck, renderSlide, showHome, renameDeck };

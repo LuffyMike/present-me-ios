@@ -1,8 +1,8 @@
 // Caches the app so it opens instantly and works offline.
 // Bump VERSION whenever the app's files change.
-const VERSION = "pm-ios-4";
+const VERSION = "pm-ios-5";
 const FILES = [
-  "./", "index.html", "style.css", "app.js", "manifest.webmanifest",
+  "./", "index.html", "style.css", "deck.js", "app.js", "manifest.webmanifest",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
 ];
 
