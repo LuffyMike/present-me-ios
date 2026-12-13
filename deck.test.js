@@ -23,6 +23,15 @@ test("usedAssets keeps adjusted pictures' originals (QA #2)", () => {
   assert.deepStrictEqual([...D.usedAssets(els)].sort(), ["11", "12", "3", "7", "9"]);
 });
 
+test("only drawn pictures are decoded, not kept originals", () => {
+  const els = [
+    { kind: { type: "Image", asset: 7, original: 3 } },
+    { kind: { type: "Video", thumb: 9 } },
+    { kind: { type: "Group", elements: [{ kind: { type: "Image", asset: 11, original: 12 } }] } },
+  ];
+  assert.deepStrictEqual([...D.drawnAssets(els)].sort(), ["11", "7", "9"]);
+});
+
 test("saving never deletes an original that a picture still points to", () => {
   const deck = {
     slides: [{ elements: [{ kind: { type: "Image", asset: 2, original: 1 } }] }],

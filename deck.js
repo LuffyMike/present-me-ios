@@ -6,17 +6,23 @@
   /** Every picture id a list of elements uses - pictures, their untouched
    *  originals, video thumbnails - including inside merged slides. Saving must
    *  keep all of these, or the PC can't undo a picture adjustment. */
-  function usedAssets(elements, out = new Set()) {
+  function usedAssets(elements, out = new Set(), originals = true) {
     for (const e of elements || []) {
       const k = (e && e.kind) || {};
       if (k.type === "Image") {
         if (k.asset != null) out.add(String(k.asset));
-        if (k.original != null) out.add(String(k.original));
+        if (originals && k.original != null) out.add(String(k.original));
       }
       if (k.type === "Video" && k.thumb != null) out.add(String(k.thumb));
-      if (k.type === "Group") usedAssets(k.elements, out);
+      if (k.type === "Group") usedAssets(k.elements, out, originals);
     }
     return out;
+  }
+
+  /** Only the pictures actually drawn on screen - not the originals kept for
+   *  the PC's undo - so thumbnails never decode a photo twice. */
+  function drawnAssets(elements) {
+    return usedAssets(elements, new Set(), false);
   }
 
   /** Remove pictures no slide uses. Returns the ids removed. */
@@ -61,7 +67,7 @@
     return path.split(/[\\/]/).filter(Boolean).pop() || path;
   }
 
-  const api = { usedAssets, pruneImages, nextId, isLocked, cleanName, linkName };
+  const api = { usedAssets, drawnAssets, pruneImages, nextId, isLocked, cleanName, linkName };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.PMDeck = api;
 })(typeof self !== "undefined" ? self : globalThis);

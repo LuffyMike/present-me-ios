@@ -98,3 +98,13 @@ button.slide { display: block; width: 100%; padding: 0; margin: 0; border: 0; ba
 #deck-name { display: block; max-width: 100%; margin: 0 auto; padding: 2px 6px; border-radius: 8px;
   font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 #deck-name::after { content: " \270E"; color: var(--weak); font-weight: 400; font-size: 13px; }
+
+/* Name dialog (replaces prompt()) */
+.name-dialog { width: min(92vw, 380px); padding: 18px; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--panel); color: var(--text); }
+.name-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.name-dialog label { display: block; font-weight: 600; margin-bottom: 10px; }
+.name-dialog input { width: 100%; height: 44px; padding: 0 12px; font: inherit; font-size: 17px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.name-dialog input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dialog-actions { display: flex; gap: 10px; margin-top: 16px; }

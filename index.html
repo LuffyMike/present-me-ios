@@ -82,6 +82,17 @@
     </div>
   </div>
 
+  <dialog id="name-dialog" class="name-dialog" aria-labelledby="name-title">
+    <form method="dialog">
+      <label id="name-title" for="name-input">Name</label>
+      <input id="name-input" type="text" autocomplete="off" enterkeyhint="done" spellcheck="false">
+      <div class="dialog-actions">
+        <button id="name-cancel" type="button" class="pill">Cancel</button>
+        <button class="pill primary" value="ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busy-text">Working…</div></div>
   <div id="toast" class="toast" hidden></div>
 

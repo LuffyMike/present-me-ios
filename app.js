@@ -77,7 +77,7 @@ function fitAspect(aspect) {
   return { x: (SLIDE_W - w) / 2, y: (SLIDE_H - h) / 2, w, h };
 }
 
-const { usedAssets } = PMDeck;
+const { drawnAssets } = PMDeck;
 
 // ---------------------------------------------------------------- rendering
 // A small canvas version of the PC renderer: good enough to recognise slides.
@@ -101,7 +101,7 @@ async function bitmapFor(id, full) {
 }
 
 async function loadBitmaps(elements, full, map) {
-  for (const id of usedAssets(elements)) {
+  for (const id of drawnAssets(elements)) {
     if (!map.has(id)) map.set(id, await bitmapFor(id, full));
   }
 }
@@ -392,9 +392,36 @@ function renderGrid() {
   updateSelectionBar();
 }
 
-function renameDeck() {
+/** Ask for a name in our own little dialog (prompt() is unreliable in a
+ *  Home Screen app and throws in some web views). Resolves null on Cancel. */
+function askName(title, initial) {
+  const dlg = $("name-dialog");
+  const input = $("name-input");
+  $("name-title").textContent = title;
+  input.value = initial || "";
+  return new Promise((resolve) => {
+    const done = (value) => {
+      dlg.removeEventListener("close", onClose);
+      resolve(value);
+    };
+    // Only Cancel or Esc cancel; OK, Enter or Done all mean OK.
+    let cancelled = false;
+    const onClose = () => done(cancelled || dlg.returnValue === "cancel" ? null : input.value);
+    dlg.addEventListener("close", onClose);
+    dlg.returnValue = "";
+    dlg.oncancel = () => { cancelled = true; };
+    // Cancel is a plain button so the keyboard's Enter/Done means OK.
+    $("name-cancel").onclick = () => { cancelled = true; dlg.close("cancel"); };
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else dlg.setAttribute("open", "");
+    input.focus();
+    input.select();
+  });
+}
+
+async function renameDeck() {
   if (!state.deck) return;
-  const name = prompt("Deck name (used when you save):", state.name);
+  const name = await askName("Deck name (used when you save)", state.name);
   if (name === null) return;
   const clean = PMDeck.cleanName(name);
   if (clean !== state.name) {
@@ -536,8 +563,8 @@ async function openFile(file) {
   }
 }
 
-function newDeck() {
-  const name = prompt("Name for the new deck:", "Untitled");
+async function newDeck() {
+  const name = await askName("Name for the new deck", "Untitled");
   if (name === null) return;
   releaseMemory();
   state.deck = { app: "PresentMe", version: 1, slides: [], images: {}, next_id: 1 };
