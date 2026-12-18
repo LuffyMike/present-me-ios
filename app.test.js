@@ -158,3 +158,27 @@ test("offline activation removes only older app caches, and all install assets e
   }
   assert.deepEqual(deleted, ["pm-ios-6"]);
 });
+
+test("offline copies are only replaced by good same-site responses", async () => {
+  const events = {}, stored = [];
+  const self = { addEventListener(name, handler) { events[name] = handler; }, clients: { claim() {} }, skipWaiting() {} };
+  const caches = {
+    async open() { return { async put(req, res) { stored.push([req.url, res.status]); }, async addAll() {} }; },
+    async keys() { return []; },
+  };
+  const responses = {
+    "app.js": { ok: true, status: 200, type: "basic" },
+    "style.css": { ok: false, status: 503, type: "basic" },
+    "deck.js": { ok: false, status: 404, type: "basic" },
+    "https://other.example/x.js": { ok: false, status: 0, type: "opaque" },
+  };
+  const fetch = async (req) => ({ ...responses[req.url], clone() { return this; } });
+  vm.runInNewContext(read("sw.js"), { self, caches, fetch });
+  for (const url of Object.keys(responses)) {
+    let answer;
+    events.fetch({ request: { method: "GET", url }, respondWith(p) { answer = p; } });
+    assert.equal((await answer).status, responses[url].status, "the page still gets the network answer");
+  }
+  await tick();
+  assert.deepEqual(stored, [["app.js", 200]]);
+});

@@ -1,6 +1,6 @@
 // Caches the app so it opens instantly and works offline.
 // Bump CACHE_NUMBER whenever the app's files change.
-const CACHE_NUMBER = 7;
+const CACHE_NUMBER = 8;
 const VERSION = "pm-ios-" + CACHE_NUMBER;
 const FILES = [
   "./", "index.html", "style.css", "deck.js", "app.js", "manifest.webmanifest",
@@ -27,8 +27,12 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(e.request, copy));
+        // Only a good same-site answer may replace the offline copy; a
+        // passing 404/503 must not overwrite a working file.
+        if (res.ok && res.type === "basic") {
+          const copy = res.clone();
+          caches.open(VERSION).then((c) => c.put(e.request, copy));
+        }
         return res;
       })
       .catch(async () => {
