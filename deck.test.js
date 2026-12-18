@@ -1,18 +1,18 @@
-// Run with: node ios/deck.test.js
+// Run both suites with node --test ios/deck.test.js ios/app.test.js
 "use strict";
-const assert = require("assert");
+const assert = require("node:assert/strict");
+const test = require("node:test");
 const D = require("./deck.js");
 
-let failed = 0;
-function test(name, fn) {
-  try {
-    fn();
-    console.log("ok   " + name);
-  } catch (e) {
-    failed++;
-    console.log("FAIL " + name + "\n     " + e.message);
+test("recognize v1 and headerless decks, reject unrelated data and unknown versions", () => {
+  const legacy = { slides: [{ background: [0, 0, 0, 255], elements: [], ink: [] }], images: {} };
+  assert.ok(D.isDeck(legacy));
+  assert.ok(D.isDeck({ ...legacy, app: "PresentMe", version: 1 }));
+  for (const invalid of [{}, null, { ...legacy, version: 2 }, { ...legacy, app: "Other" },
+    { ...legacy, slides: [null] }, { ...legacy, images: null }, { ...legacy, images: [] }]) {
+    assert.strictEqual(D.isDeck(invalid), false);
   }
-}
+});
 
 test("usedAssets keeps adjusted pictures' originals (QA #2)", () => {
   const els = [
@@ -64,9 +64,3 @@ test("link names fall back to the last path part", () => {
   assert.strictEqual(D.linkName({ path: "D:\\Cases\\Smith\\scan.stl" }), "scan.stl");
   assert.strictEqual(D.linkName({ path: "D:\\Cases\\Smith", label: " Case " }), "Case");
 });
-
-if (failed) {
-  console.log(`\n${failed} failed`);
-  process.exit(1);
-}
-console.log("\nall passed");

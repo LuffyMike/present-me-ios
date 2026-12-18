@@ -43,8 +43,7 @@ function mimeOf(b64) {
   return "application/octet-stream";
 }
 
-async function assetBlob(id) {
-  const a = state.deck.images[id];
+async function assetBlob(a) {
   if (!a) return null;
   const res = await fetch(`data:${mimeOf(a.bytes)};base64,${a.bytes}`);
   return res.blob();
@@ -83,15 +82,16 @@ const { drawnAssets } = PMDeck;
 // A small canvas version of the PC renderer: good enough to recognise slides.
 
 async function bitmapFor(id, full) {
+  // Capture this deck's asset before any await. IDs can recur in another deck.
+  const a = state.deck.images[id];
   if (full) {
-    const blob = await assetBlob(id);
+    const blob = await assetBlob(a);
     return blob ? createImageBitmap(blob).catch(() => null) : null;
   }
   if (!smallBitmaps.has(id)) {
     smallBitmaps.set(id, (async () => {
-      const blob = await assetBlob(id);
+      const blob = await assetBlob(a);
       if (!blob) return null;
-      const a = state.deck.images[id];
       const w = Math.min(THUMB_W, a.w || THUMB_W);
       return createImageBitmap(blob, { resizeWidth: w, resizeQuality: "medium" })
         .catch(() => createImageBitmap(blob).catch(() => null));
@@ -101,9 +101,12 @@ async function bitmapFor(id, full) {
 }
 
 async function loadBitmaps(elements, full, map) {
+  const deck = state.deck;
   for (const id of drawnAssets(elements)) {
     if (!map.has(id)) map.set(id, await bitmapFor(id, full));
+    if (deck !== state.deck) return false;
   }
+  return true;
 }
 
 function wrapLines(ctx, text, width) {
@@ -273,18 +276,21 @@ function drawElements(ctx, elements, bmps) {
 /** Render a slide to a canvas `width` px wide. */
 async function renderSlide(slide, width, full = false) {
   const bmps = new Map();
-  await loadBitmaps(slide.elements, full, bmps);
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = Math.round(width * SLIDE_H / SLIDE_W);
-  const ctx = canvas.getContext("2d");
-  ctx.scale(width / SLIDE_W, width / SLIDE_W);
-  ctx.fillStyle = rgba(slide.background || [255, 255, 255, 255]);
-  ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
-  drawElements(ctx, slide.elements, bmps);
-  (slide.ink || []).forEach((s) => drawStroke(ctx, s));
-  if (full) bmps.forEach((b) => b && b.close && b.close());
-  return canvas;
+  try {
+    if (!await loadBitmaps(slide.elements, full, bmps)) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = Math.round(width * SLIDE_H / SLIDE_W);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(width / SLIDE_W, width / SLIDE_W);
+    ctx.fillStyle = rgba(slide.background || [255, 255, 255, 255]);
+    ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
+    drawElements(ctx, slide.elements, bmps);
+    (slide.ink || []).forEach((s) => drawStroke(ctx, s));
+    return canvas;
+  } finally {
+    if (full) bmps.forEach((b) => b?.close?.());
+  }
 }
 
 // Thumbnails render one at a time, only when scrolled into view.
@@ -292,7 +298,7 @@ const thumbQueue = [];
 let thumbBusy = false;
 const observer = new IntersectionObserver((entries) => {
   for (const en of entries) {
-    if (en.isIntersecting) {
+    if (en.isIntersecting && en.target.isConnected) {
       observer.unobserve(en.target);
       thumbQueue.push(en.target);
     }
@@ -311,7 +317,10 @@ async function pumpThumbs() {
     if (!url) {
       try {
         const canvas = await renderSlide(slide, THUMB_W);
-        url = URL.createObjectURL(await canvasToBlob(canvas, "image/jpeg", 0.8));
+        if (!canvas || !el.isConnected) continue;
+        const blob = await canvasToBlob(canvas, "image/jpeg", 0.8);
+        if (!blob || !el.isConnected) continue;
+        url = URL.createObjectURL(blob);
         thumbURL.set(slide, url);
       } catch (err) {
         console.error(err);
@@ -343,13 +352,21 @@ function showHome() {
 
 /** Free decoded pictures and thumbnail blobs (iOS Safari is tight on memory). */
 function releaseMemory() {
+  closePreview();
+  clearGrid();
   for (const p of smallBitmaps.values()) {
     Promise.resolve(p).then((b) => b && b.close && b.close()).catch(() => {});
   }
   smallBitmaps.clear();
   for (const url of thumbURL.values()) URL.revokeObjectURL(url);
   thumbURL.clear();
+}
+
+function clearGrid() {
+  observer.disconnect();
+  observer.takeRecords();
   thumbQueue.length = 0;
+  $("grid").textContent = "";
 }
 
 function updateInfo() {
@@ -367,8 +384,8 @@ function updateInfo() {
 }
 
 function renderGrid() {
+  clearGrid();
   const grid = $("grid");
-  grid.textContent = "";
   grid.classList.toggle("selecting", state.selecting);
   state.deck.slides.forEach((slide, i) => {
     const el = document.createElement("button");
@@ -476,6 +493,10 @@ function deleteSelected() {
     ? `${locked} of the ${n} selected slide${n === 1 ? " is" : "s are"} LOCKED (finished on the PC).\n\nDelete ${n === 1 ? "it" : `all ${n}`} anyway?`
     : `Delete ${n} slide${n === 1 ? "" : "s"}?`;
   if (!confirm(msg)) return;
+  for (const slide of state.selected) {
+    if (thumbURL.has(slide)) URL.revokeObjectURL(thumbURL.get(slide));
+    thumbURL.delete(slide);
+  }
   state.deck.slides = state.deck.slides.filter((s) => !state.selected.has(s));
   state.selected.clear();
   setDirty();
@@ -503,25 +524,35 @@ function moveSelected(dir) {
 // ---------------------------------------------------------------- preview
 
 let previewIndex = 0;
+let previewRequest = 0;
 async function openPreview(i) {
-  const slides = state.deck.slides;
-  if (!slides.length) return;
+  const slides = state.deck?.slides;
+  if (!slides?.length) return;
+  const request = ++previewRequest;
   previewIndex = (i + slides.length) % slides.length;
   $("preview").hidden = false;
   $("preview-close").focus({ preventScroll: true });
   $("preview-num").textContent = `${previewIndex + 1} / ${slides.length}`;
   const img = $("preview-img");
-  img.src = thumbURL.get(slides[previewIndex]) || "";
-  const want = previewIndex;
-  const canvas = await renderSlide(slides[want], 1600, true);
-  if (want !== previewIndex || $("preview").hidden) return;
-  const blob = await canvasToBlob(canvas, "image/jpeg", 0.9);
-  if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
-  img.dataset.url = URL.createObjectURL(blob);
-  img.src = img.dataset.url;
+  const slide = slides[previewIndex];
+  img.src = thumbURL.get(slide) || "";
+  try {
+    const canvas = await renderSlide(slide, 1600, true);
+    if (request !== previewRequest || !canvas) return;
+    const blob = await canvasToBlob(canvas, "image/jpeg", 0.9);
+    // Even the same slide index may now refer to a different deck.
+    if (request !== previewRequest || !blob) return;
+    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    img.dataset.url = URL.createObjectURL(blob);
+    img.src = img.dataset.url;
+  } catch (err) {
+    if (request === previewRequest) toast("Couldn't load the full preview.");
+  }
 }
 
 function closePreview() {
+  previewRequest++;
+  touchX = null;
   $("preview").hidden = true;
   const img = $("preview-img");
   if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
@@ -545,15 +576,13 @@ async function openFile(file) {
   busy("Opening…");
   try {
     const deck = JSON.parse(await file.text());
-    if (!deck || !Array.isArray(deck.slides) || typeof deck.images !== "object") throw new Error("not a deck");
-    deck.images = deck.images || {};
+    if (!PMDeck.isDeck(deck)) throw new Error("unrecognized deck or version");
     deck.next_id = PMDeck.nextId(deck.images, deck.next_id);
     releaseMemory();
     state.deck = deck;
     state.name = PMDeck.cleanName(file.name);
     state.dirty = false;
     state.fresh = new WeakSet();
-    smallBitmaps.clear();
     showDeck();
   } catch (err) {
     console.error(err);
@@ -571,7 +600,6 @@ async function newDeck() {
   state.name = PMDeck.cleanName(name);
   state.dirty = false;
   state.fresh = new WeakSet();
-  smallBitmaps.clear();
   showDeck();
 }
 

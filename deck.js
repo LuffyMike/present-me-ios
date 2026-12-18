@@ -3,6 +3,16 @@
 (function (root) {
   "use strict";
 
+  // Older files may omit the version-1 header. Both collections are required.
+  function isDeck(deck) {
+    return !!deck && (deck.app === undefined || deck.app === "PresentMe") &&
+      (deck.version === undefined || deck.version === 1) &&
+      !!deck.images && typeof deck.images === "object" && !Array.isArray(deck.images) &&
+      Array.isArray(deck.slides) && deck.slides.every((s) => s &&
+        Array.isArray(s.background) && s.background.length === 4 &&
+        Array.isArray(s.elements) && Array.isArray(s.ink));
+  }
+
   /** Every picture id a list of elements uses - pictures, their untouched
    *  originals, video thumbnails - including inside merged slides. Saving must
    *  keep all of these, or the PC can't undo a picture adjustment. */
@@ -67,7 +77,7 @@
     return path.split(/[\\/]/).filter(Boolean).pop() || path;
   }
 
-  const api = { usedAssets, drawnAssets, pruneImages, nextId, isLocked, cleanName, linkName };
+  const api = { isDeck, usedAssets, drawnAssets, pruneImages, nextId, isLocked, cleanName, linkName };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.PMDeck = api;
 })(typeof self !== "undefined" ? self : globalThis);
